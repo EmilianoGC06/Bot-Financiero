@@ -1,7 +1,37 @@
 # agente-eth-mexc · v0.1.0
 
 Agente de trading **ETH/USDT** que combina un pronóstico de red neuronal con el criterio de un **LLM ejecutado localmente** y opera una **cuenta simulada** sobre datos públicos de MEXC.
+## Arquitectura del Sistema por Capas
 
+```mermaid
+flowchart LR
+    subgraph C1["1. Datos de Mercado"]
+        A["<b>MEXC Public API</b><br/>Velas cerradas ETH/USDT<br/>Temporalidad OHLCV"]
+    end
+
+    subgraph C2["2. Predicción ML"]
+        B["<b>Modelo MLP + RSI14</b><br/>NumPy 2.5.5<br/>Pronóstico y dirección"]
+    end
+
+    subgraph C3["3. Gestión de Riesgo"]
+        C["<b>Reglas Deterministas</b><br/>Paper Trading: 50,000<br/>SL: 8% | Pérdida día: 4%<br/>Exposición máx: 80%"]
+    end
+
+    subgraph C4["4. Asesor IA Local (LLM)"]
+        D["<b>Ollama (llama3.1:8b)</b><br/>Validación contextual<br/>Veto de seguridad vinculante<br/>Salida estructurada JSON"]
+    end
+
+    subgraph C5["5. Ejecución y Alertas"]
+        E["<b>FastAPI 0.115.12 + Uvicorn</b><br/>Persistencia: SQLite 3<br/>Alertas: Telegram Bot"]
+    end
+
+    C1 --> C2 --> C3 --> C4 --> C5
+
+    style C1 fill:#e3f2fd,stroke:#1565c0,stroke-width:2px,color:#0d47a1
+    style C2 fill:#ede7f6,stroke:#4527a0,stroke-width:2px,color:#311b92
+    style C3 fill:#fff3e0,stroke:#ef6c00,stroke-width:2px,color:#e65100
+    style C4 fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px,color:#1b5e20
+    style C5 fill:#eceff1,stroke:#37474f,stroke-width:2px,color:#263238
 - **Autor:** Francisco Emiliano Guillén Calderón
 - **Materia:** Deep Learning para Finanzas, Prof. Rubén Miguel Rodríguez Rangel
 - **Carrera:** Ingeniería en Inteligencia Artificial, Universidad Iberoamericana León

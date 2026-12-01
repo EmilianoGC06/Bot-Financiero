@@ -32,6 +32,8 @@ flowchart LR
     style C3 fill:#fff3e0,stroke:#ef6c00,stroke-width:2px,color:#e65100
     style C4 fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px,color:#1b5e20
     style C5 fill:#eceff1,stroke:#37474f,stroke-width:2px,color:#263238
+```
+
 > **Stack y Versiones:** `Python 3.12.13` • `FastAPI 0.115.12` • `Uvicorn 0.34.2` • `Pydantic 2.11.4` • `NumPy 2.5.5` • `HTTPX 0.28.1` • `python-dotenv 1.1.0` • `Ollama (llama3.1:8b)` • `SQLite 3`
 
 - **Autor:** Francisco Emiliano Guillén Calderón

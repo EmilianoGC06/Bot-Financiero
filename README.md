@@ -5,7 +5,7 @@ Agente de trading **ETH/USDT** que combina un pronóstico de red neuronal con el
 - **Autor:** Francisco Emiliano Guillén Calderón
 - **Materia:** Deep Learning para Finanzas, Prof. Rubén Miguel Rodríguez Rangel
 - **Carrera:** Ingeniería en Inteligencia Artificial, Universidad Iberoamericana León
-- **Estado:** v0.1.0, primera entrega. Solo opera en modo Paper: no existe ningún camino de código que envíe órdenes reales.
+- **Estado:** v0.1.0, primera entrega. Solo opera en modo Paper (cuenta simulada propia y, de forma opcional, la cuenta demo de Alpaca): no existe ningún camino de código que envíe órdenes reales.
 
 ![Panel del agente con datos simulados](docs/panel.png)
 
@@ -65,7 +65,8 @@ python -c "import secrets; print(secrets.token_hex(24))"   # copiar en AGENTE_TO
 
 # Servidor
 cd servidor
-python -m venv .venv && source .venv/bin/activate        # Windows: .venv\Scripts\activate
+python -m venv .venv && source .venv/bin/activate        # Python 3.12 o 3.13 (con 3.14 falla pydantic-core)
+                                                         # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 uvicorn agente_eth.api:crear_app --factory --host 127.0.0.1 --port 8080
 
@@ -78,6 +79,59 @@ npm run dev        # http://127.0.0.1:5180
 En el panel, pega el `AGENTE_TOKEN` y presiona **Arrancar**. **Evaluar vela** fuerza la revisión inmediata y no repite una vela ya evaluada. **Pausar** congela el ciclo y **Apagar** detiene la tarea del motor.
 
 **Modelo:** coloca `mlp_eth.npz` y `mlp_eth.json` en `modelo/` (ver [modelo/LEEME.md](modelo/LEEME.md)).
+
+## Guía paso a paso (cada persona usa sus propias credenciales)
+
+### Requisitos
+- Python **3.12 o 3.13** (con 3.14 falla la instalación de `pydantic-core`). Con conda: `conda create -n agente python=3.12 -y && conda activate agente`
+- [Ollama](https://ollama.com) instalado y abierto, y el modelo: `ollama pull llama3.1:8b`
+- Node.js (solo para el panel web)
+
+### 1. Instalar
+```bash
+git clone https://github.com/EmilianoGC06/Bot-Financiero.git
+cd Bot-Financiero/servidor
+pip install -r requirements.txt
+python -m pytest -q pruebas        # deben pasar todas
+```
+
+### 2. Crear tu configuración
+```bash
+cd ..
+cp .env.example .env
+python -c "import secrets; print(secrets.token_hex(24))"
+```
+Abre `.env` y pega ese resultado en `AGENTE_TOKEN=`. **El archivo `.env` es solo tuyo: nunca lo subas ni compartas capturas donde se vean tus llaves.**
+
+### 3. Tu bot de Telegram (para recibir los avisos)
+1. En Telegram habla con **@BotFather** → `/newbot` → elige nombre y un usuario que termine en `bot`.
+2. Copia el token que te da → `TELEGRAM_TOKEN=` en tu `.env`.
+3. Abre tu bot nuevo y mándale un mensaje (por ejemplo «hola»).
+4. En el navegador abre `https://api.telegram.org/bot<TU_TOKEN>/getUpdates`, copia el número de `"chat":{"id":...}` → `TELEGRAM_CHAT_ID=`.
+
+### 4. Tu cuenta demo de Alpaca (opcional)
+1. Crea una cuenta en Alpaca y cambia a **Paper Trading** (dinero ficticio).
+2. Menú arriba a la izquierda → **Settings → API** → genera las llaves. El *Secret* solo se muestra una vez.
+3. Pon `ALPACA_KEY=` y `ALPACA_SECRETO=`, y en `SALDO_INICIAL=` el patrimonio de tu cuenta demo.
+4. `BROKER=NINGUNO` solo te avisa por Telegram. `BROKER=ALPACA_PAPER` además opera en tu cuenta demo.
+
+### 5. Arrancar
+```bash
+cd servidor
+uvicorn agente_eth.api:crear_app --factory --host 127.0.0.1 --port 8080
+```
+Abre `http://127.0.0.1:8080/docs`, pulsa **Authorize**, pega tu `AGENTE_TOKEN` y ejecuta `POST /v1/telegram/probar`: debe llegarte un mensaje a Telegram.
+Después ejecuta `POST /v1/agente/arrancar` y `POST /v1/agente/evaluar` (o usa el panel) para registrar tu primer ciclo.
+
+Cada vez que cambies el `.env`, reinicia el servidor (Ctrl+C y volver a lanzarlo).
+
+### Problemas frecuentes
+| Síntoma | Causa y solución |
+|---|---|
+| `Failed building wheel for pydantic-core` | Usas Python 3.14. Crea un entorno con Python 3.12. |
+| El servidor no arranca y nombra una variable | Falta o está mal esa línea del `.env` (por ejemplo, `TELEGRAM_TOKEN` sin `TELEGRAM_CHAT_ID`). |
+| «Telegram no está configurado» | Llena las dos variables de Telegram y reinicia el servidor. |
+| El bot nunca compra | Revisa que existan `modelo/mlp_eth.npz` y `modelo/mlp_eth.json`. Sin ellos la guardia veta toda compra. |
 
 ## Avisos por Telegram y cuenta demo de Alpaca
 
@@ -120,7 +174,7 @@ Están en `.env` y se validan al arrancar.
 cd servidor && python -m pytest -q pruebas
 ```
 
-Son 24 pruebas que incluyen los escenarios de falla del protocolo:
+Son 36 pruebas que incluyen los escenarios de falla del protocolo:
 - MEXC sin red o con HTTP 429
 - Vela vencida
 - Ollama apagado
@@ -129,6 +183,8 @@ Son 24 pruebas que incluyen los escenarios de falla del protocolo:
 - Monto bajo el mínimo
 - Vela repetida
 - Reinicio con recuperación de la cuenta
+- Telegram o Alpaca caídos o rechazando (el ciclo guardado no se deshace)
+- Alpaca restringido al host demo y llaves que nunca llegan al LLM
 - Apagado del motor
 
 También cubren el stop-loss, el veto, la exposición escalonada y la equivalencia exacta entre el MLP exportado y NumPy.
@@ -168,54 +224,3 @@ modelo/            pesos versionados del MLP
 ## Licencia
 
 MIT © 2026 Francisco Emiliano Guillén Calderón. Proyecto académico, no es asesoría financiera.
-## Puesta en marcha (cada persona usa sus propias credenciales)
-
-### Requisitos
-- Python **3.12 o 3.13** (con 3.14 falla la instalación de `pydantic-core`). Con conda: `conda create -n agente python=3.12 -y && conda activate agente`
-- [Ollama](https://ollama.com) instalado y abierto, y el modelo: `ollama pull llama3.1:8b`
-- Node.js (solo para el panel web)
-
-### 1. Instalar
-```bash
-git clone https://github.com/EmilianoGC06/Bot-Financiero.git
-cd Bot-Financiero/servidor
-pip install -r requirements.txt
-python -m pytest -q pruebas        # deben pasar todas
-```
-
-### 2. Crear tu configuración
-```bash
-cd ..
-cp .env.example .env
-python -c "import secrets; print(secrets.token_hex(24))"
-```
-Abre `.env` y pega ese resultado en `AGENTE_TOKEN=`. **El archivo `.env` es solo tuyo: nunca lo subas ni compartas capturas donde se vean tus llaves.**
-
-### 3. Tu bot de Telegram (para recibir los avisos)
-1. En Telegram habla con **@BotFather** → `/newbot` → elige nombre y un usuario que termine en `bot`.
-2. Copia el token que te da → `TELEGRAM_TOKEN=` en tu `.env`.
-3. Abre tu bot nuevo y mándale un mensaje (por ejemplo «hola»).
-4. En el navegador abre `https://api.telegram.org/bot<TU_TOKEN>/getUpdates`, copia el número de `"chat":{"id":...}` → `TELEGRAM_CHAT_ID=`.
-
-### 4. Tu cuenta demo de Alpaca (opcional)
-1. Crea una cuenta en Alpaca y cambia a **Paper Trading** (dinero ficticio).
-2. Menú arriba a la izquierda → **Settings → API** → genera las llaves. El *Secret* solo se muestra una vez.
-3. Pon `ALPACA_KEY=` y `ALPACA_SECRETO=`, y en `SALDO_INICIAL=` el patrimonio de tu cuenta demo.
-4. `BROKER=NINGUNO` solo te avisa por Telegram. `BROKER=ALPACA_PAPER` además opera en tu cuenta demo.
-
-### 5. Arrancar
-```bash
-cd servidor
-uvicorn agente_eth.api:crear_app --factory --host 127.0.0.1 --port 8080
-```
-Abre `http://127.0.0.1:8080/docs`, pulsa **Authorize**, pega tu `AGENTE_TOKEN` y ejecuta `POST /v1/telegram/probar`: debe llegarte un mensaje a Telegram.
-
-Cada vez que cambies el `.env`, reinicia el servidor (Ctrl+C y volver a lanzarlo).
-
-### Problemas frecuentes
-| Síntoma | Causa y solución |
-|---|---|
-| `Failed building wheel for pydantic-core` | Usas Python 3.14. Crea un entorno con Python 3.12. |
-| El servidor no arranca y nombra una variable | Falta o está mal esa línea del `.env` (por ejemplo, `TELEGRAM_TOKEN` sin `TELEGRAM_CHAT_ID`). |
-| «Telegram no está configurado» | Llena las dos variables de Telegram y reinicia el servidor. |
-| El bot nunca compra | Revisa que existan `modelo/mlp_eth.npz` y `modelo/mlp_eth.json`. Sin ellos la guardia veta toda compra. |

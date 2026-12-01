@@ -3,7 +3,7 @@
 ## Sin publicar
 - Avisos por Telegram al cerrar cada ciclo (compra, venta, stop-loss, señal bloqueada o sin oportunidad).
 - Espejo opcional de las órdenes en la cuenta demo de Alpaca (`BROKER=ALPACA_PAPER`), restringido al host paper.
-- Rutas `GET /v1/broker` y `POST /v1/telegram/probar`; 9 pruebas nuevas (33 en total).
+- Rutas `GET /v1/broker` y `POST /v1/telegram/probar`; 12 pruebas nuevas (36 en total).
 
 ## v0.1.0 — 2026-11-17
 Primera versión entregable del agente ETH/USDT.

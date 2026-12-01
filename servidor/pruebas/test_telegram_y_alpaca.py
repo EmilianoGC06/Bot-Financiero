@@ -3,9 +3,11 @@ import json
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
 from agente_eth.ajustes import Ajustes
 from agente_eth.alpaca import AlpacaPaper
+from agente_eth.api import crear_app
 from agente_eth.telegram import Telegram
 
 from apoyo import TOKEN, ajustes, motor, ollama_falso
@@ -129,3 +131,40 @@ def test_llaves_no_llegan_al_llm(tmp_path):
     asyncio.run(m.evaluar())
     enviado = json.dumps(espia)
     assert espia and TG_TOKEN not in enviado and ALPACA_SECRETO not in enviado and ALPACA_KEY not in enviado
+
+
+def test_rutas_telegram_probar_y_broker(tmp_path):
+    esp = Espias()
+    aj = ajustes(tmp_path)
+    h = {"Authorization": f"Bearer {TOKEN}"}
+
+    def fabrica(a):
+        m = motor(a)
+        m.telegram, m.broker = esp.tg(), esp.broker()
+        return m
+
+    with TestClient(crear_app(aj, fabrica=fabrica)) as cli:
+        assert cli.post("/v1/telegram/probar").status_code == 401           # exige token
+        assert cli.post("/v1/telegram/probar", headers=h).json() == {"enviado": True}
+        assert "conectado" in esp.mensajes[0]
+        assert cli.get("/v1/estado", headers=h).json()["salidas"]["telegram"] is True
+
+
+def test_rutas_sin_salidas_configuradas(tmp_path):
+    h = {"Authorization": f"Bearer {TOKEN}"}
+    with TestClient(crear_app(ajustes(tmp_path), fabrica=lambda a: motor(a))) as cli:
+        assert cli.post("/v1/telegram/probar", headers=h).status_code == 409
+        assert cli.get("/v1/broker", headers=h).json() == {"broker": "NINGUNO"}
+
+
+def test_ruta_broker_alpaca_caido(tmp_path):
+    esp = Espias(alpaca_codigo=500)
+    h = {"Authorization": f"Bearer {TOKEN}"}
+
+    def fabrica(a):
+        m = motor(a)
+        m.broker = esp.broker()
+        return m
+
+    with TestClient(crear_app(ajustes(tmp_path), fabrica=fabrica)) as cli:
+        assert cli.get("/v1/broker", headers=h).status_code == 503

@@ -99,6 +99,14 @@ En el panel, pega el `AGENTE_TOKEN` y presiona **Arrancar**. **Evaluar vela** fu
 * **Motor LLM Local:** Ollama (`llama3.1:8b`)
 * **Base de Datos:** SQLite 3
 
+## Capturas de Pantalla del Sistema
+
+### 1. Documentación y Endpoints de la API REST (Swagger UI)
+![Interfaz Swagger UI](swagger_ui.png)
+
+### 2. Notificaciones en Tiempo Real (Telegram Bot)
+![Notificaciones en Telegram](telegram_bot.png)
+
 
 ### 1. Instalar
 ```bash

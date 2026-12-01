@@ -1,0 +1,12 @@
+{
+  "etiqueta": "MLP16 · ETH-USD",
+  "mu_y": 0.002044248949349029,
+  "sd_y": 0.0467851527546558,
+  "neuronas": 16,
+  "lr": 0.001,
+  "semilla": 42,
+  "rmse_va": 0.037833648612129234,
+  "mae_va": 0.02631835669735781,
+  "entradas": "20 rendimientos diarios, lag_0 = más reciente",
+  "exportado_utc": "2026-12-01T00:11:43+00:00"
+}

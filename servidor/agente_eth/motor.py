@@ -15,18 +15,22 @@ import numpy as np
 
 from .ajustes import Ajustes
 from .almacen import Almacen, CicloRepetido
+from .alpaca import AlpacaPaper, BrokerNoDisponible
 from .asesor_llm import AsesorCaido, AsesorOllama, ConsejoIlegible
 from .cuenta_paper import FondosInsuficientes, comprar, vender_todo
-from .esquemas import ReglasMercado, Senal
+from .esquemas import Orden, ReglasMercado, Senal
 from .mercado import FuenteMEXC, FuenteNoDisponible, VelaVencida, partir
 from .pronostico import PronosticoInvalido, indicadores
 from .riesgo import evaluar
+from .telegram import Telegram, TelegramCaido, redactar
 
 
 class Motor:
     def __init__(self, aj: Ajustes, almacen: Almacen, fuente: FuenteMEXC, asesor: AsesorOllama, modelo,
-                 marca_tiempo_ms: Callable[[], int] = lambda: time.time_ns() // 1_000_000):
+                 marca_tiempo_ms: Callable[[], int] = lambda: time.time_ns() // 1_000_000,
+                 telegram: Telegram | None = None, broker: AlpacaPaper | None = None):
         self.aj, self.almacen, self.fuente, self.asesor, self.modelo = aj, almacen, fuente, asesor, modelo
+        self.telegram, self.broker = telegram, broker           # salidas opcionales: avisos y espejo en demo
         self.marca_tiempo_ms = marca_tiempo_ms
         self.estado = "apagado"
         self.cuenta = almacen.cuenta(aj.saldo_inicial)          # se recupera tras un reinicio
@@ -146,7 +150,30 @@ class Motor:
             return {"resultado": "vela ya evaluada", "vela": vela.dia}
         self.cuenta = cuenta
         self.ultimo = registro | {"orden": orden.model_dump() if orden else None}
+        await self._publicar(registro, orden)                # el ciclo ya está guardado: un fallo aquí no lo deshace
         return {"resultado": "ciclo registrado", **self.ultimo}
+
+    async def _publicar(self, registro: dict, orden: Orden | None) -> None:
+        """Espeja la orden en Alpaca demo (si está activo) y avisa por Telegram. Nunca lanza."""
+        espejo = None
+        if orden and self.broker:
+            try:
+                espejo = await self.broker.espejar(orden)
+            except BrokerNoDisponible as e:
+                self.almacen.evento("error", "broker", str(e))
+                espejo = f"⚠️ Alpaca demo: {e}"
+        if self.telegram:
+            texto = redactar(registro, orden, espejo, self.aj.telegram_solo_operaciones)
+            if texto:
+                try:
+                    await self.telegram.enviar(texto)
+                except TelegramCaido as e:
+                    self.almacen.evento("aviso", "telegram", str(e))
+
+    async def cerrar_salidas(self) -> None:
+        for salida in (self.telegram, self.broker):
+            if salida:
+                await salida.cerrar()
 
     def foto(self) -> dict:
         precio = self.ultimo["precio_valoracion"] if self.ultimo else None
@@ -157,7 +184,8 @@ class Motor:
             patrimonio = self.cuenta.valor(precio)
         return {"estado": self.estado, "par": self.aj.par, "modo": self.aj.modo,
                 "modelo": {"etiqueta": self.modelo.etiqueta, "meta": self.modelo.meta},
-                "asesor": self.asesor.modelo, "cuenta": self.cuenta.model_dump(), "patrimonio": patrimonio,
+                "asesor": self.asesor.modelo, "salidas": {"telegram": self.telegram is not None, "broker": self.aj.broker},
+                "cuenta": self.cuenta.model_dump(), "patrimonio": patrimonio,
                 "saldo_inicial": self.aj.saldo_inicial,
                 "limites": {"exposicion_tope": self.aj.exposicion_tope, "stop_loss": self.aj.stop_loss,
                             "perdida_dia_tope": self.aj.perdida_dia_tope, "vela_vieja_h": self.aj.vela_vieja_h,

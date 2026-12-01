@@ -43,6 +43,16 @@ class Ajustes(BaseModel):
     vela_vieja_h: float = 26.0
     intervalo_revision_s: float = 120.0
 
+    telegram_token: str = Field(default="", repr=False)     # nunca se imprime
+    telegram_chat_id: str = ""
+    telegram_solo_operaciones: bool = False                 # True: no avisa los días sin oportunidad
+
+    broker: str = "NINGUNO"                                 # NINGUNO | ALPACA_PAPER (cuenta demo)
+    alpaca_key: str = Field(default="", repr=False)
+    alpaca_secreto: str = Field(default="", repr=False)
+    alpaca_base: str = "https://paper-api.alpaca.markets"
+    alpaca_simbolo: str = "ETH/USD"
+
     @field_validator("modo")
     @classmethod
     def _solo_paper(cls, v: str) -> str:
@@ -70,6 +80,30 @@ class Ajustes(BaseModel):
             raise AjustesInvalidos("AGENTE_TOKEN debe tener al menos 24 caracteres y no ser el de ejemplo.")
         return v
 
+    @field_validator("broker")
+    @classmethod
+    def _broker_valido(cls, v: str) -> str:
+        v = v.upper()
+        if v not in {"NINGUNO", "ALPACA_PAPER"}:
+            raise AjustesInvalidos("BROKER debe ser NINGUNO o ALPACA_PAPER.")
+        return v
+
+    @field_validator("alpaca_base")
+    @classmethod
+    def _alpaca_solo_demo(cls, v: str) -> str:
+        u = urlparse(v)
+        if u.scheme != "https" or u.hostname != "paper-api.alpaca.markets":
+            raise AjustesInvalidos("ALPACA_BASE solo puede ser https://paper-api.alpaca.markets (cuenta demo).")
+        return v.rstrip("/")
+
+    @model_validator(mode="after")
+    def _salidas(self):
+        if bool(self.telegram_token) != bool(self.telegram_chat_id):
+            raise AjustesInvalidos("TELEGRAM_TOKEN y TELEGRAM_CHAT_ID deben definirse juntos.")
+        if self.broker == "ALPACA_PAPER" and not (self.alpaca_key and self.alpaca_secreto):
+            raise AjustesInvalidos("BROKER=ALPACA_PAPER requiere ALPACA_KEY y ALPACA_SECRETO.")
+        return self
+
     @model_validator(mode="after")
     def _limites(self):
         if not 0 < self.exposicion_tope <= 1:
@@ -90,6 +124,10 @@ VARIABLES = {
     "ruta_bd": "RUTA_BD", "ruta_modelo": "RUTA_MODELO", "saldo_inicial": "SALDO_INICIAL", "comision": "COMISION",
     "slippage": "SLIPPAGE", "exposicion_tope": "EXPOSICION_TOPE", "stop_loss": "STOP_LOSS",
     "perdida_dia_tope": "PERDIDA_DIA_TOPE", "vela_vieja_h": "VELA_VIEJA_H", "intervalo_revision_s": "INTERVALO_REVISION_S",
+    "telegram_token": "TELEGRAM_TOKEN", "telegram_chat_id": "TELEGRAM_CHAT_ID",
+    "telegram_solo_operaciones": "TELEGRAM_SOLO_OPERACIONES", "broker": "BROKER",
+    "alpaca_key": "ALPACA_KEY", "alpaca_secreto": "ALPACA_SECRETO", "alpaca_base": "ALPACA_BASE",
+    "alpaca_simbolo": "ALPACA_SIMBOLO",
 }
 
 

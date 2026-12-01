@@ -49,7 +49,7 @@ En qué se diferencia de un bot de compra/venta binaria:
 
 1. **Ninguna credencial llega al LLM.** El asesor solo recibe un objeto `Senal` (precio, indicadores, pronóstico, exposición y P&L). No hay forma de que el token o la configuración entren al prompt, y una prueba (`test_prompt_sin_secretos`) lo comprueba.
 2. **LLM únicamente local.** `LLM_URL` debe ser `localhost` o una IP de loopback; si no, el servidor no arranca.
-3. **Sin llaves de exchange.** v0.1 solo consulta `/api/v3/klines` y `/api/v3/exchangeInfo`, que son endpoints públicos.
+3. **Sin llaves de exchange real.** Los datos salen de endpoints públicos de MEXC (`/api/v3/klines` y `/api/v3/exchangeInfo`). Opcionalmente se pueden usar llaves de la cuenta **demo** de Alpaca: `ALPACA_BASE` solo admite `paper-api.alpaca.markets` (se valida al arrancar y en el cliente), y las llaves y el token de Telegram nunca se imprimen ni llegan al LLM.
 4. **Token Bearer** para toda la API excepto `/v1/salud`. Se compara en tiempo constante y nunca se imprime en registros.
 5. **`.env` fuera de Git.** Solo se versiona `.env.example`.
 
@@ -79,6 +79,13 @@ En el panel, pega el `AGENTE_TOKEN` y presiona **Arrancar**. **Evaluar vela** fu
 
 **Modelo:** coloca `mlp_eth.npz` y `mlp_eth.json` en `modelo/` (ver [modelo/LEEME.md](modelo/LEEME.md)).
 
+## Avisos por Telegram y cuenta demo de Alpaca
+
+Ambos son opcionales y se configuran en `.env` (ver `.env.example`).
+
+- **Telegram:** con `TELEGRAM_TOKEN` y `TELEGRAM_CHAT_ID` el agente avisa al cerrar cada ciclo: oportunidad de compra, de venta, stop-loss, señal bloqueada por la guardia, o «sin oportunidad hoy» (se omite con `TELEGRAM_SOLO_OPERACIONES=true`). `POST /v1/telegram/probar` envía un mensaje de prueba.
+- **Alpaca demo:** con `BROKER=ALPACA_PAPER`, cada orden de la cuenta Paper local se repite en Alpaca paper (compra por cantidad, venta cerrando la posición). La cuenta local sigue decidiendo; si Alpaca o Telegram fallan, el ciclo ya guardado no se deshace y el fallo queda en `/v1/eventos`. `GET /v1/broker` muestra el estado de la cuenta demo. Conviene igualar `SALDO_INICIAL` al patrimonio de la cuenta demo.
+
 ## API v1
 
 Documentación interactiva: `http://127.0.0.1:8080/docs`
@@ -90,6 +97,8 @@ POST /v1/agente/arrancar       también reanuda desde pausa
 POST /v1/agente/pausar
 POST /v1/agente/apagar
 POST /v1/agente/evaluar        evalúa la vela ahora (409 si el agente no está activo)
+GET  /v1/broker                estado de la cuenta demo de Alpaca (si BROKER=ALPACA_PAPER)
+POST /v1/telegram/probar       mensaje de prueba a Telegram
 GET  /v1/asesor                versión de Ollama y si el modelo está descargado
 GET  /v1/ciclos | /v1/ordenes | /v1/eventos | /v1/curva
 ```
@@ -133,6 +142,8 @@ servidor/agente_eth/
   mercado.py       MEXC asíncrono + control de frescura
   pronostico.py    indicadores y MLP en NumPy
   asesor_llm.py    Ollama /api/generate con esquema JSON
+  telegram.py      avisos por Telegram (solo salida)
+  alpaca.py        espejo de órdenes en la cuenta demo de Alpaca
   riesgo.py        guardia: stop-loss, veto, pérdida diaria, tamaño
   cuenta_paper.py  posiciones parciales y costo promedio
   almacen.py       SQLite transaccional
@@ -157,3 +168,54 @@ modelo/            pesos versionados del MLP
 ## Licencia
 
 MIT © 2026 Francisco Emiliano Guillén Calderón. Proyecto académico, no es asesoría financiera.
+## Puesta en marcha (cada persona usa sus propias credenciales)
+
+### Requisitos
+- Python **3.12 o 3.13** (con 3.14 falla la instalación de `pydantic-core`). Con conda: `conda create -n agente python=3.12 -y && conda activate agente`
+- [Ollama](https://ollama.com) instalado y abierto, y el modelo: `ollama pull llama3.1:8b`
+- Node.js (solo para el panel web)
+
+### 1. Instalar
+```bash
+git clone https://github.com/EmilianoGC06/Bot-Financiero.git
+cd Bot-Financiero/servidor
+pip install -r requirements.txt
+python -m pytest -q pruebas        # deben pasar todas
+```
+
+### 2. Crear tu configuración
+```bash
+cd ..
+cp .env.example .env
+python -c "import secrets; print(secrets.token_hex(24))"
+```
+Abre `.env` y pega ese resultado en `AGENTE_TOKEN=`. **El archivo `.env` es solo tuyo: nunca lo subas ni compartas capturas donde se vean tus llaves.**
+
+### 3. Tu bot de Telegram (para recibir los avisos)
+1. En Telegram habla con **@BotFather** → `/newbot` → elige nombre y un usuario que termine en `bot`.
+2. Copia el token que te da → `TELEGRAM_TOKEN=` en tu `.env`.
+3. Abre tu bot nuevo y mándale un mensaje (por ejemplo «hola»).
+4. En el navegador abre `https://api.telegram.org/bot<TU_TOKEN>/getUpdates`, copia el número de `"chat":{"id":...}` → `TELEGRAM_CHAT_ID=`.
+
+### 4. Tu cuenta demo de Alpaca (opcional)
+1. Crea una cuenta en Alpaca y cambia a **Paper Trading** (dinero ficticio).
+2. Menú arriba a la izquierda → **Settings → API** → genera las llaves. El *Secret* solo se muestra una vez.
+3. Pon `ALPACA_KEY=` y `ALPACA_SECRETO=`, y en `SALDO_INICIAL=` el patrimonio de tu cuenta demo.
+4. `BROKER=NINGUNO` solo te avisa por Telegram. `BROKER=ALPACA_PAPER` además opera en tu cuenta demo.
+
+### 5. Arrancar
+```bash
+cd servidor
+uvicorn agente_eth.api:crear_app --factory --host 127.0.0.1 --port 8080
+```
+Abre `http://127.0.0.1:8080/docs`, pulsa **Authorize**, pega tu `AGENTE_TOKEN` y ejecuta `POST /v1/telegram/probar`: debe llegarte un mensaje a Telegram.
+
+Cada vez que cambies el `.env`, reinicia el servidor (Ctrl+C y volver a lanzarlo).
+
+### Problemas frecuentes
+| Síntoma | Causa y solución |
+|---|---|
+| `Failed building wheel for pydantic-core` | Usas Python 3.14. Crea un entorno con Python 3.12. |
+| El servidor no arranca y nombra una variable | Falta o está mal esa línea del `.env` (por ejemplo, `TELEGRAM_TOKEN` sin `TELEGRAM_CHAT_ID`). |
+| «Telegram no está configurado» | Llena las dos variables de Telegram y reinicia el servidor. |
+| El bot nunca compra | Revisa que existan `modelo/mlp_eth.npz` y `modelo/mlp_eth.json`. Sin ellos la guardia veta toda compra. |

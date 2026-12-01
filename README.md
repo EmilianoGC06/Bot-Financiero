@@ -105,7 +105,7 @@ En el panel, pega el `AGENTE_TOKEN` y presiona **Arrancar**. **Evaluar vela** fu
 ![Interfaz Swagger UI](swagger_ui.png)
 
 ### 2. Notificaciones en Tiempo Real (Telegram Bot)
-![Notificaciones en Telegram](telegram_bot.png)
+![Notificaciones en Telegram](telegram_bot.JPG)
 
 
 ### 1. Instalar

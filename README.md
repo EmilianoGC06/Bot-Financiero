@@ -87,6 +87,19 @@ En el panel, pega el `AGENTE_TOKEN` y presiona **Arrancar**. **Evaluar vela** fu
 - [Ollama](https://ollama.com) instalado y abierto, y el modelo: `ollama pull llama3.1:8b`
 - Node.js (solo para el panel web)
 
+## Versiones de Frameworks y Tecnologías Utilizadas
+
+* **Lenguaje:** Python `3.12.13`
+* **Framework Web / API REST:** FastAPI `0.115.12`
+* **Servidor ASGI:** Uvicorn `0.34.2`
+* **Validación de Datos:** Pydantic `2.11.4`
+* **Cálculo Numérico y Modelo Predictivo (MLP):** NumPy `2.5.5`
+* **Cliente HTTP (Conexión MEXC, Ollama y Telegram):** HTTPX `0.28.1`
+* **Gestión de Configuración (.env):** python-dotenv `1.1.0`
+* **Motor LLM Local:** Ollama (`llama3.1:8b`)
+* **Base de Datos:** SQLite 3
+
+
 ### 1. Instalar
 ```bash
 git clone https://github.com/EmilianoGC06/Bot-Financiero.git
